@@ -1,3 +1,4 @@
+
 name: 更新蔬果批發價看板
 
 on:
@@ -16,6 +17,12 @@ jobs:
       - name: 取出儲存庫
         uses: actions/checkout@v6
 
+      - name: 測試農業部 DNS
+        shell: bash
+        run: |
+          echo "===== DNS 查詢 ====="
+          getent ahostsv4 data.moa.gov.tw || true
+
       - name: 抓取農業部行情並更新 JSON
         shell: bash
         run: |
@@ -27,19 +34,28 @@ jobs:
 
           URL="https://data.moa.gov.tw/Service/OpenData/FromM/FarmTransData.aspx"
 
-          curl --fail --silent --show-error \
+          echo "===== 開始下載農業部行情 ====="
+          echo "西元日期：${TODAY}"
+          echo "交易日期：${TRADE_DATE}"
+          echo "API 網址：${URL}"
+
+          curl -4 --verbose --fail --show-error \
             --connect-timeout 30 \
             --max-time 180 \
             --retry 5 \
             --retry-delay 15 \
             --retry-max-time 900 \
             --get "$URL" \
-            --data-urlencode '\$top=9999' \
-            --data-urlencode '\$skip=0' \
+            --data-urlencode '$top=9999' \
+            --data-urlencode '$skip=0' \
             --data-urlencode "StartDate=${TRADE_DATE}" \
             --data-urlencode "EndDate=${TRADE_DATE}" \
             --data-urlencode "Market=台中市" \
-            --output raw.json
+            --output raw.json \
+            --write-out '\nHTTP狀態：%{http_code}\n遠端IP：%{remote_ip}\nDNS時間：%{time_namelookup}\nTCP連線時間：%{time_connect}\nSSL連線時間：%{time_appconnect}\n總時間：%{time_total}\n'
+
+          echo "===== 下載完成 ====="
+          ls -lh raw.json
 
           python3 - <<'PY'
           import json
@@ -52,18 +68,26 @@ jobs:
           if not isinstance(data, list):
               raise SystemExit('農業部 API 回傳格式不是陣列')
 
-          trade_date = ''
-          if data:
-              trade_date = str(data[0].get('交易日期', ''))
+          if not data:
+              raise SystemExit('農業部 API 無交易資料，保留原有行情')
+
+          trade_date = str(data[0].get('交易日期', ''))
+
+          print(f'交易日期：{trade_date}')
+          print(f'交易資料筆數：{len(data)}')
 
           payload = {
               'tradeDate': trade_date,
-              'updatedAt': datetime.now(ZoneInfo('Asia/Taipei')).strftime('%Y-%m-%d %H:%M:%S'),
+              'updatedAt': datetime.now(
+                  ZoneInfo('Asia/Taipei')
+              ).strftime('%Y-%m-%d %H:%M:%S'),
               'data': data,
           }
 
           with open('farm-dashboard/farm-data.json', 'w', encoding='utf-8') as f:
               json.dump(payload, f, ensure_ascii=False, indent=2)
+
+          print('JSON 行情資料更新完成')
           PY
 
       - name: 提交更新
