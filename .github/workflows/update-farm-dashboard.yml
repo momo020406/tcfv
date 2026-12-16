@@ -32,7 +32,7 @@ jobs:
           ROC_YEAR=$((10#$(TZ=Asia/Taipei date +%Y) - 1911))
           TRADE_DATE="${ROC_YEAR}.$(TZ=Asia/Taipei date +%m.%d)"
 
-          URL="https://data.moa.gov.tw/Service/OpenData/FromM/FarmTransData.aspx"
+          URL="https://data.coa.gov.tw/Service/OpenData/FromM/FarmTransData.aspx"
 
           echo "===== 開始下載農業部行情 ====="
           echo "西元日期：${TODAY}"
